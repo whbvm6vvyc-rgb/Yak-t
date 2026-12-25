@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>Yakıt Gider Defteri</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--panel2:#1a2940;--line:#293950;--text:#f3f6fb;--muted:#9aabc1;--accent:#39d6a2;--blue:#53b7ff;--danger:#ff7777}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(160deg,#111d30 0%,var(--bg) 48%);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+.wrap{width:min(100%,560px);margin:0 auto;padding:calc(22px + env(safe-area-inset-top)) 17px calc(26px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.logo{width:44px;height:44px;border-radius:14px;background:#163b3a;display:grid;place-items:center;font-size:23px}
+h1{font-size:21px;margin:0;font-weight:750;letter-spacing:.1px}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.monthbar{display:flex;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:11px 12px;margin-bottom:16px}
+.monthbar button{border:0;background:var(--panel2);color:var(--text);width:38px;height:38px;border-radius:12px;font-size:22px}
+.monthname{font-weight:700;font-size:16px;text-transform:capitalize}
+.tablehead,.entry{display:grid;grid-template-columns:1fr 1fr 38px;gap:9px;align-items:center}
+.tablehead{padding:0 8px 9px;color:var(--muted);font-size:12px;font-weight:650;letter-spacing:.5px;text-transform:uppercase}
+.entries{display:flex;flex-direction:column;gap:9px}
+.entry{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:9px}
+.datebox,.amount{height:44px;display:flex;align-items:center;background:var(--panel2);border:1px solid #30435e;border-radius:10px;padding:0 11px;min-width:0}
+.datebox{font-size:14px;color:#e2eaf5}
+.amount input{width:100%;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font:600 15px inherit;font-size:15px}
+.amount input::placeholder{color:#73869e;font-weight:400}
+.delete{width:36px;height:36px;border:0;border-radius:10px;background:#34232d;color:#ff9a9a;font-size:19px}
+.add{width:100%;height:49px;margin-top:14px;border:1px dashed #3c7c70;border-radius:14px;background:#12332f;color:#74e6c0;font-size:15px;font-weight:700}
+.total{margin-top:20px;padding:18px;border:1px solid #285d53;border-radius:17px;background:linear-gradient(135deg,#12352f,#14283a);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.total-label{font-size:12px;letter-spacing:.8px;color:#a7cfc4;font-weight:700}
+.total-value{font-size:25px;font-weight:800;color:var(--accent);margin-top:6px;font-variant-numeric:tabular-nums}
+.count{color:#a7cfc4;font-size:12px;text-align:right}
+.note{color:var(--muted);font-size:12px;text-align:center;line-height:1.5;margin:17px 8px 0}
+@media(max-width:360px){.wrap{padding-left:12px;padding-right:12px}.tablehead,.entry{grid-template-columns:1fr 1fr 34px;gap:6px}.datebox{padding:0 7px;font-size:12px}.entry{padding:7px}.total-value{font-size:22px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div class="logo">⛽</div>
+    <div><h1>Yakıt Gider Defteri</h1><div class="sub">Günlük yakıt harcamaların, tek ekranda</div></div>
+  </header>
+
+  <section class="monthbar" aria-label="Ay seçimi">
+    <button id="prev" aria-label="Önceki ay">‹</button>
+    <div class="monthname" id="monthName"></div>
+    <button id="next" aria-label="Sonraki ay">›</button>
+  </section>
+
+  <div class="tablehead"><span>Tarih</span><span>Tutar (₺)</span><span></span></div>
+  <section class="entries" id="entries"></section>
+  <button class="add" id="add">＋ &nbsp; Yeni gider satırı ekle</button>
+
+  <section class="total">
+    <div><div class="total-label">AYLIK DİP TOPLAM</div><div class="total-value" id="total">0,00 ₺</div></div>
+    <div class="count" id="count">0 kayıt</div>
+  </section>
+  <p class="note">Kayıtların bu cihazda otomatik saklanır. Aylar arasında oklarla geçiş yapabilirsin.</p>
+</main>
+<script>
+(function(){
+  const KEY='yakitGiderDefteri_v1';
+  const $=id=>document.getElementById(id);
+  const now=new Date();
+  let viewed=new Date(now.getFullYear(),now.getMonth(),1);
+  let records={};
+  try{records=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){records={};}
+  const pad=n=>String(n).padStart(2,'0');
+  const monthKey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1);
+  const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
+  const money=n=>new Intl.NumberFormat('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' ₺';
+  const monthLabel=d=>new Intl.DateTimeFormat('tr-TR',{month:'long',year:'numeric'}).format(d);
+  function list(){const k=monthKey(viewed);if(!Array.isArray(records[k]))records[k]=[];return records[k];}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(records));}catch(e){alert('Kayıt saklanamadı. Tarayıcı depolama alanını kontrol et.');}}
+  function parseAmount(v){if(typeof v==='number')return v;let s=String(v||'').trim().replace(/\s/g,'').replace(/[₺]/g,'');if(!s)return 0;
+    if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if((s.match(/\./g)||[]).length>1)s=s.replace(/\./g,'');
+    const n=Number(s);return Number.isFinite(n)&&n>0?n:0;
+  }
+  function render(){
+    $('monthName').textContent=monthLabel(viewed);
+    const host=$('entries');host.innerHTML='';
+    const data=list();
+    data.forEach((r,i)=>{
+      const row=document.createElement('div');row.className='entry';
+      const date=document.createElement('div');date.className='datebox';
+      const dt=new Date(r.date+'T12:00:00');
+      date.textContent=Number.isNaN(dt.getTime())?'—':new Intl.DateTimeFormat('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric'}).format(dt);
+      const amount=document.createElement('div');amount.className='amount';
+      const input=document.createElement('input');input.type='text';input.inputMode='decimal';input.placeholder='Tutar gir';input.autocomplete='off';input.setAttribute('aria-label','Gider tutarı');input.value=r.amount||'';
+      input.addEventListener('input',()=>{list()[i].amount=input.value;save();updateTotal();});
+      amount.appendChild(input);
+      const del=document.createElement('button');del.className='delete';del.type='button';del.textContent='×';del.setAttribute('aria-label','Satırı sil');
+      del.addEventListener('click',()=>{if(confirm('Bu gider satırı silinsin mi?')){list().splice(i,1);save();render();}});
+      row.append(date,amount,del);host.appendChild(row);
+    });
+    updateTotal();
+    $('prev').disabled=false;$('next').disabled=monthKey(viewed)>=monthKey(new Date(new Date().getFullYear(),new Date().getMonth()+1,1));
+    $('next').style.opacity=$('next').disabled?'.35':'1';
+  }
+  function updateTotal(){const data=list();const sum=data.reduce((a,r)=>a+parseAmount(r.amount),0);$('total').textContent=money(sum);$('count').textContent=data.length+' kayıt';}
+  $('add').addEventListener('click',()=>{list().push({date:today(),amount:''});save();render();const inputs=$('entries').querySelectorAll('input');if(inputs.length)inputs[inputs.length-1].focus();});
+  $('prev').addEventListener('click',()=>{viewed=new Date(viewed.getFullYear(),viewed.getMonth()-1,1);render();});
+  $('next').addEventListener('click',()=>{const next=new Date(viewed.getFullYear(),viewed.getMonth()+1,1);if(monthKey(next)<=monthKey(new Date())){viewed=next;render();}});
+  // İlk açılışta boş ay için ilk satırı hazırla.
+  if(list().length===0)list().push({date:today(),amount:''});
+  save();render();
+})();
+</script>
+</body>
+</html>
